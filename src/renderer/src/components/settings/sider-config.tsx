@@ -18,7 +18,8 @@ const titleMap = {
   dnsCardStatus: 'DNS',
   sniffCardStatus: '域名嗅探',
   logCardStatus: '日志',
-  substoreCardStatus: 'Sub-Store'
+  substoreCardStatus: 'Sub-Store',
+  ipguardCardStatus: 'IP 防护'
 }
 const SiderConfig: React.FC = () => {
   const { appConfig, patchAppConfig } = useAppConfig()
@@ -36,7 +37,8 @@ const SiderConfig: React.FC = () => {
     dnsCardStatus = 'col-span-1',
     sniffCardStatus = 'col-span-1',
     logCardStatus = 'col-span-1',
-    substoreCardStatus = 'col-span-1'
+    substoreCardStatus = 'col-span-1',
+    ipguardCardStatus = 'col-span-1'
   } = appConfig || {}
 
   const cardStatus = {
@@ -53,7 +55,8 @@ const SiderConfig: React.FC = () => {
     dnsCardStatus,
     sniffCardStatus,
     logCardStatus,
-    substoreCardStatus
+    substoreCardStatus,
+    ipguardCardStatus
   }
 
   return (

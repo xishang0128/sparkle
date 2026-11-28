@@ -50,7 +50,8 @@ export const defaultConfig: AppConfig = {
     'resource',
     'override',
     'log',
-    'substore'
+    'substore',
+    'ipguard'
   ],
   siderWidth: 250,
   sysProxy: { enable: false, mode: 'manual', guard: false, guardNotify: false },

@@ -642,6 +642,65 @@ export async function stopNetworkDetection(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('stopNetworkDetection'))
 }
 
+export async function ipGuardGetStatus(): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardGetStatus'))
+}
+
+export async function ipGuardGetConfig(): Promise<IpGuardConfig> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardGetConfig'))
+}
+
+export async function ipGuardToggle(enabled?: boolean): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardToggle', enabled))
+}
+
+export async function ipGuardUpdateConfig(patch: Partial<IpGuardConfig>): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardUpdateConfig', patch))
+}
+
+export async function ipGuardVerifyNow(): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardVerifyNow'))
+}
+
+export async function ipGuardEmergencyKill(reason?: string): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardEmergencyKill', reason))
+}
+
+export async function ipGuardUnlock(): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardUnlock'))
+}
+
+export async function ipGuardTrustUnlock(note?: string): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardTrustUnlock', note))
+}
+
+export async function ipGuardRemoveTrustedIp(ip: string): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardRemoveTrustedIp', ip))
+}
+
+export async function ipGuardClearCache(): Promise<IpGuardStatus> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardClearCache'))
+}
+
+export async function ipGuardCheckIp(ip: string, skipOnline?: boolean): Promise<IpGuardEvaluation> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('ipGuardCheckIp', ip, skipOnline))
+}
+
+export async function ipGuardCheckGroupPurity(
+  groupName: string,
+  proxyNames: string[],
+  activeProxyName?: string
+): Promise<Record<string, IpGuardNodePurity>> {
+  return ipcErrorWrapper(
+    await window.electron.ipcRenderer.invoke(
+      'ipGuardCheckGroupPurity',
+      groupName,
+      proxyNames,
+      activeProxyName
+    )
+  )
+}
+
 let applyThemeRunning = false
 const waitList: string[] = []
 export async function applyTheme(theme: string): Promise<void> {

@@ -77,6 +77,7 @@ interface AppConfig {
   ruleCardStatus?: CardStatus
   sniffCardStatus?: CardStatus
   substoreCardStatus?: CardStatus
+  ipguardCardStatus?: CardStatus
   sysproxyCardStatus?: CardStatus
   tunCardStatus?: CardStatus
   gatewayCardStatus?: CardStatus

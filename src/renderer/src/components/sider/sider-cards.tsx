@@ -24,6 +24,7 @@ import ResourceCard from './resource-card'
 import RuleCard from './rule-card'
 import SniffCard from './sniff-card'
 import SubStoreCard from './substore-card'
+import IpGuardCard from './ipguard-card'
 import SysproxySwitcher from './sysproxy-switcher'
 import TunSwitcher from './tun-switcher'
 import { siderSortingStrategy } from './sider-sorting'
@@ -56,7 +57,8 @@ const defaultSiderOrder = [
   'resource',
   'override',
   'log',
-  'substore'
+  'substore',
+  'ipguard'
 ]
 
 const siderCardRouteMap = {
@@ -73,7 +75,8 @@ const siderCardRouteMap = {
   'rule-card': '/rules',
   'resource-card': '/resources',
   'override-card': '/override',
-  'substore-card': '/substore'
+  'substore-card': '/substore',
+  'ipguard-card': '/ipguard'
 } as const
 
 const siderCardSelector = Object.keys(siderCardRouteMap)
@@ -94,7 +97,8 @@ const componentMap = {
   rule: RuleCard,
   resource: ResourceCard,
   override: OverrideCard,
-  substore: SubStoreCard
+  substore: SubStoreCard,
+  ipguard: IpGuardCard
 }
 
 interface Props {
@@ -109,9 +113,10 @@ export default function SiderCards({
   const { appConfig, patchAppConfig } = useAppConfig()
   const siderOrder = useMemo(() => {
     const saved = appConfig?.siderOrder ?? defaultSiderOrder
-    return supportsGateway && !saved.includes('gateway')
-      ? [...saved, 'gateway']
-      : saved.filter((key) => key !== 'gateway' || supportsGateway)
+    const withIpGuard = saved.includes('ipguard') ? saved : [...saved, 'ipguard']
+    return supportsGateway && !withIpGuard.includes('gateway')
+      ? [...withIpGuard, 'gateway']
+      : withIpGuard.filter((key) => key !== 'gateway' || supportsGateway)
   }, [appConfig?.siderOrder])
   const [order, setOrder] = useState(siderOrder)
   const gridRef = useRef<HTMLDivElement>(null)

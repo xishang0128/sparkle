@@ -5,12 +5,14 @@ import BasePage from '@renderer/components/base/base-page'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import {
   getImageDataURL,
+  ipGuardCheckGroupPurity,
   mihomoChangeProxy,
   mihomoCloseConnections,
   mihomoGroupDelay,
   mihomoProxyDelay
 } from '@renderer/utils/ipc'
 import { FaLocationCrosshairs } from 'react-icons/fa6'
+import { LuShieldCheck } from 'react-icons/lu'
 import {
   memo,
   useCallback,
@@ -62,10 +64,12 @@ interface GroupHeaderProps {
   groupDisplayLayout: 'hidden' | 'single' | 'double'
   searchValue: string
   delaying: boolean
+  checkingPurity: boolean
   onToggle: (index: number, currentlyOpen: boolean) => void
   onUpdateSearch: (index: number, value: string) => void
   onScrollToProxy: (index: number) => void
   onGroupDelay: (index: number) => void
+  onGroupPurity: (index: number) => void
 }
 
 const GroupHeader = memo(function GroupHeader({
@@ -76,10 +80,12 @@ const GroupHeader = memo(function GroupHeader({
   groupDisplayLayout,
   searchValue,
   delaying,
+  checkingPurity,
   onToggle,
   onUpdateSearch,
   onScrollToProxy,
-  onGroupDelay
+  onGroupDelay,
+  onGroupPurity
 }: GroupHeaderProps) {
   return (
     <div className={`w-full pt-2 ${isLast && !isOpen ? 'pb-2' : ''} px-2`}>
@@ -163,11 +169,28 @@ const GroupHeader = memo(function GroupHeader({
                     data-color="default"
                     isPending={delaying}
                     isDisabled={delaying}
+                    aria-label="延迟测速"
                   >
                     {delaying ? (
                       <Spinner size="sm" color="current" />
                     ) : (
                       <MdOutlineSpeed className="text-lg text-foreground-500" />
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    isIconOnly
+                    onPress={() => onGroupPurity(index)}
+                    variant="ghost"
+                    data-color="default"
+                    isPending={checkingPurity}
+                    isDisabled={checkingPurity}
+                    aria-label="检测纯净度"
+                  >
+                    {checkingPurity ? (
+                      <Spinner size="sm" color="current" />
+                    ) : (
+                      <LuShieldCheck className="text-lg text-foreground-500" />
                     )}
                   </Button>
                 </div>
@@ -186,12 +209,14 @@ const GroupHeader = memo(function GroupHeader({
 interface ProxyGroupPageCache {
   isOpen: Record<string, boolean>
   searchValue: Record<string, string>
+  purityMap: Record<string, IpGuardNodePurity>
   scrollTop: number
 }
 
 const proxyGroupPageCache: ProxyGroupPageCache = {
   isOpen: {},
   searchValue: {},
+  purityMap: {},
   scrollTop: 0
 }
 
@@ -229,6 +254,10 @@ const Proxies: React.FC = () => {
   const isOpenContentRef = useRef<boolean[]>(isOpen)
   isOpenContentRef.current = isOpenContent
   const [delaying, setDelaying] = useState(Array(groups.length).fill(false))
+  const [checkingPurity, setCheckingPurity] = useState(Array(groups.length).fill(false))
+  const [purityMap, setPurityMap] = useState<Record<string, IpGuardNodePurity>>(
+    () => proxyGroupPageCache.purityMap
+  )
   const [searchValue, setSearchValue] = useState<string[]>(() => {
     if (
       rememberProxyGroupOpenState &&
@@ -303,6 +332,7 @@ const Proxies: React.FC = () => {
       )
     )
     setDelaying((prev) => remapByGroupName(prev, () => false))
+    setCheckingPurity((prev) => remapByGroupName(prev, () => false))
   }, [groups])
 
   const { groupCounts, allProxies } = useMemo(() => {
@@ -431,6 +461,62 @@ const Proxies: React.FC = () => {
     ]
   )
 
+  const setGroupCheckingPurity = useCallback((index: number, value: boolean): void => {
+    setCheckingPurity((prev) => {
+      const next = [...prev]
+      next[index] = value
+      return next
+    })
+  }, [])
+
+  const onGroupPurity = useCallback(
+    async (index: number): Promise<void> => {
+      const group = groups[index]
+      if (!group) return
+
+      const openedProxies = allProxies[index] || EMPTY_PROXIES
+      const proxies = openedProxies.length > 0 ? openedProxies : group.all
+      if (proxies.length === 0) return
+
+      if (openedProxies.length === 0) {
+        if (rememberProxyGroupOpenStateRef.current) {
+          proxyGroupPageCache.isOpen[group.name] = true
+        }
+        setIsOpen((prev) => {
+          const newOpen = [...prev]
+          newOpen[index] = true
+          return newOpen
+        })
+        setTimeout(() => {
+          setIsOpenContent((prev) => {
+            const newOpen = [...prev]
+            newOpen[index] = true
+            return newOpen
+          })
+        }, 0)
+      }
+
+      setGroupCheckingPurity(index, true)
+      try {
+        const res = await ipGuardCheckGroupPurity(
+          group.name,
+          proxies.map((p) => p.name),
+          group.now
+        )
+        setPurityMap((prev) => {
+          const merged = { ...prev, ...res }
+          proxyGroupPageCache.purityMap = merged
+          return merged
+        })
+      } catch {
+        // ignore
+      } finally {
+        setGroupCheckingPurity(index, false)
+      }
+    },
+    [allProxies, groups, setGroupCheckingPurity]
+  )
+
   const calcCols = useCallback((): number => {
     if (window.matchMedia('(min-width: 1536px)').matches) {
       return 5
@@ -557,6 +643,12 @@ const Proxies: React.FC = () => {
     onGroupDelayRef.current(i)
   }, [])
 
+  const onGroupPurityRef = useRef(onGroupPurity)
+  onGroupPurityRef.current = onGroupPurity
+  const onGroupPurityStable = useCallback((i: number) => {
+    onGroupPurityRef.current(i)
+  }, [])
+
   const scrollToCurrentProxyRef = useRef(scrollToCurrentProxy)
   scrollToCurrentProxyRef.current = scrollToCurrentProxy
   const scrollToCurrentProxyStable = useCallback((i: number) => {
@@ -572,6 +664,10 @@ const Proxies: React.FC = () => {
   searchValueRef.current = searchValue
   const delayingRef = useRef(delaying)
   delayingRef.current = delaying
+  const checkingPurityRef = useRef(checkingPurity)
+  checkingPurityRef.current = checkingPurity
+  const purityMapRef = useRef(purityMap)
+  purityMapRef.current = purityMap
   const groupCountsRef = useRef(groupCounts)
   groupCountsRef.current = groupCounts
   const allProxiesRef = useRef(allProxies)
@@ -635,69 +731,83 @@ const Proxies: React.FC = () => {
           groupDisplayLayout={groupDisplayLayoutRef.current}
           searchValue={searchValueRef.current[index]}
           delaying={delayingRef.current[index]}
+          checkingPurity={checkingPurityRef.current[index]}
           onToggle={toggleOpenRef.current}
           onUpdateSearch={updateSearchValueRef.current}
           onScrollToProxy={scrollToCurrentProxyStable}
           onGroupDelay={onGroupDelayStable}
+          onGroupPurity={onGroupPurityStable}
         />
       ) : (
         <div>Never See This</div>
       )
     },
-    [isOpen, scrollToCurrentProxyStable, onGroupDelayStable]
+    [
+      isOpen,
+      delaying,
+      checkingPurity,
+      scrollToCurrentProxyStable,
+      onGroupDelayStable,
+      onGroupPurityStable
+    ]
   )
 
-  const itemContent = useCallback((index: number, groupIndex: number) => {
-    const gc = groupCountsRef.current
-    const ap = allProxiesRef.current
-    const grps = groupsRef.current
-    const c = colsRef.current
-    const pCols = proxyCols2Ref.current
-    const pLayout = proxyDisplayLayoutRef.current
-    const showGroupSelected = showGroupSelectedProxyRef.current
-    const showTooltip = showProxyDetailTooltipRef.current
-    let innerIndex = index
-    for (let i = 0; i < groupIndex; i++) {
-      innerIndex -= gc[i]
-    }
-    const proxies = ap[groupIndex]
-    const items: ReactNode[] = []
-    for (let i = 0; i < c; i++) {
-      const proxy = proxies[innerIndex * c + i]
-      if (!proxy) continue
-      items.push(
-        <ProxyItem
-          key={proxy.name}
-          mutateProxies={mutateRef.current}
-          onProxyDelay={onProxyDelayRef.current}
-          onSelect={onChangeProxyRef.current}
-          proxy={proxy}
-          group={grps[groupIndex]}
-          proxyDisplayLayout={pLayout}
-          showGroupSelectedProxy={showGroupSelected}
-          showProxyDetailTooltip={showTooltip}
-          selected={proxy.name === grps[groupIndex].now}
-        />
+  const itemContent = useCallback(
+    (index: number, groupIndex: number) => {
+      const gc = groupCountsRef.current
+      const ap = allProxiesRef.current
+      const grps = groupsRef.current
+      const c = colsRef.current
+      const pCols = proxyCols2Ref.current
+      const pLayout = proxyDisplayLayoutRef.current
+      const showGroupSelected = showGroupSelectedProxyRef.current
+      const showTooltip = showProxyDetailTooltipRef.current
+      const pMap = purityMapRef.current
+      let innerIndex = index
+      for (let i = 0; i < groupIndex; i++) {
+        innerIndex -= gc[i]
+      }
+      const proxies = ap[groupIndex]
+      const items: ReactNode[] = []
+      for (let i = 0; i < c; i++) {
+        const proxy = proxies[innerIndex * c + i]
+        if (!proxy) continue
+        items.push(
+          <ProxyItem
+            key={proxy.name}
+            mutateProxies={mutateRef.current}
+            onProxyDelay={onProxyDelayRef.current}
+            onSelect={onChangeProxyRef.current}
+            proxy={proxy}
+            group={grps[groupIndex]}
+            proxyDisplayLayout={pLayout}
+            showGroupSelectedProxy={showGroupSelected}
+            showProxyDetailTooltip={showTooltip}
+            selected={proxy.name === grps[groupIndex].now}
+            purity={pMap[proxy.name]}
+          />
+        )
+      }
+      return proxies ? (
+        <div
+          style={{
+            animation: 'proxy-row-in 0.15s ease both',
+            ...(pCols !== 'auto' ? { gridTemplateColumns: `repeat(${pCols}, minmax(0, 1fr))` } : {})
+          }}
+          className={`grid ${
+            pCols === 'auto'
+              ? 'sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+              : ''
+          } ${groupIndex === gc.length - 1 && innerIndex === gc[groupIndex] - 1 ? 'pb-2' : ''} gap-2 pt-2 mx-2`}
+        >
+          {items}
+        </div>
+      ) : (
+        <div>Never See This</div>
       )
-    }
-    return proxies ? (
-      <div
-        style={{
-          animation: 'proxy-row-in 0.15s ease both',
-          ...(pCols !== 'auto' ? { gridTemplateColumns: `repeat(${pCols}, minmax(0, 1fr))` } : {})
-        }}
-        className={`grid ${
-          pCols === 'auto'
-            ? 'sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-            : ''
-        } ${groupIndex === gc.length - 1 && innerIndex === gc[groupIndex] - 1 ? 'pb-2' : ''} gap-2 pt-2 mx-2`}
-      >
-        {items}
-      </div>
-    ) : (
-      <div>Never See This</div>
-    )
-  }, [])
+    },
+    [purityMap]
+  )
 
   return (
     <BasePage

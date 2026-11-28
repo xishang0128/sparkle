@@ -16,6 +16,7 @@ import {
   Settings,
   Sniffer,
   SubStore,
+  IpGuard,
   Sysproxy,
   Tun
 } from './route-pages'
@@ -93,6 +94,10 @@ const routes = [
   {
     path: '/substore',
     element: startupRoute(<SubStore />)
+  },
+  {
+    path: '/ipguard',
+    element: startupRoute(<IpGuard />)
   },
   {
     path: '/',

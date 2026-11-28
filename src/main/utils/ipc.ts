@@ -156,6 +156,7 @@ import {
   validateWebhookConfig,
   webhookOperationCategories
 } from '../resolve/webhook'
+import { ipGuardService } from '../core/ipGuard/service'
 
 function ipcErrorWrapper<T>( // eslint-disable-next-line @typescript-eslint/no-explicit-any
   fn: (...args: any[]) => T | Promise<T> // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -470,6 +471,39 @@ export function registerIpcMainHandlers(): void {
   handle('quitWithoutCore', ipcErrorWrapper(quitWithoutCore))
   handle('startNetworkDetection', ipcErrorWrapper(startNetworkDetection))
   handle('stopNetworkDetection', ipcErrorWrapper(stopNetworkDetection))
+  handle('ipGuardGetStatus', () => ipcErrorWrapper(() => ipGuardService.getStatus())())
+  handle('ipGuardGetConfig', () => ipcErrorWrapper(() => ipGuardService.getConfig())())
+  handle('ipGuardToggle', (_e, enabled?: boolean) =>
+    ipcErrorWrapper((v?: boolean) => ipGuardService.toggle(v))(enabled)
+  )
+  handle('ipGuardUpdateConfig', (_e, patch: Partial<IpGuardConfig>) =>
+    ipcErrorWrapper((p: Partial<IpGuardConfig>) => ipGuardService.updateConfig(p))(patch)
+  )
+  handle('ipGuardVerifyNow', () => ipcErrorWrapper(() => ipGuardService.verifyNow('manual'))())
+  handle('ipGuardEmergencyKill', (_e, reason?: string) =>
+    ipcErrorWrapper((r?: string) => ipGuardService.emergencyKill(r))(reason)
+  )
+  handle('ipGuardUnlock', () => ipcErrorWrapper(() => ipGuardService.manualUnlock())())
+  handle('ipGuardTrustUnlock', (_e, note?: string) =>
+    ipcErrorWrapper((n?: string) => ipGuardService.trustCurrentIpAndUnlock(n))(note)
+  )
+  handle('ipGuardRemoveTrustedIp', (_e, ip: string) =>
+    ipcErrorWrapper((target: string) => ipGuardService.removeTrustedIp(target))(ip)
+  )
+  handle('ipGuardClearCache', () => ipcErrorWrapper(() => ipGuardService.clearCache())())
+  handle('ipGuardCheckIp', (_e, ip: string, skipOnline?: boolean) =>
+    ipcErrorWrapper((target: string, skip?: boolean) => ipGuardService.evaluateIp(target, skip))(
+      ip,
+      skipOnline
+    )
+  )
+  handle(
+    'ipGuardCheckGroupPurity',
+    (_e, groupName: string, proxyNames: string[], activeProxyName?: string) =>
+      ipcErrorWrapper((g: string, names: string[], active?: string) =>
+        ipGuardService.checkGroupPurity(g, names, active)
+      )(groupName, proxyNames, activeProxyName)
+  )
   handle('quitApp', () => app.quit())
   handle('notDialogQuit', () => {
     setNotQuitDialog()
