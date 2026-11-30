@@ -19,6 +19,7 @@ interface Props {
   group: ControllerMixedGroup
   onSelect: (group: string, proxy: string) => void
   selected: boolean
+  purity?: IpGuardNodePurity
 }
 
 const isGroup = (
@@ -37,7 +38,8 @@ const ProxyItem: React.FC<Props> = (props) => {
     proxy,
     selected,
     onSelect,
-    onProxyDelay
+    onProxyDelay,
+    purity
   } = props
   const shouldShowGroupSelectedProxy =
     showGroupSelectedProxy && isGroup(proxy) && Boolean(proxy.now)
@@ -164,6 +166,17 @@ const ProxyItem: React.FC<Props> = (props) => {
     })
   }
 
+  function purityColorClass(p: IpGuardNodePurity): string {
+    if (p.isTransit) return 'text-foreground-500 bg-default-200/70'
+    if (!p.clean || (p.purityScore !== null && p.purityScore < 45)) {
+      return 'text-danger bg-danger/15'
+    }
+    if (p.purityScore !== null && p.purityScore >= 75) {
+      return 'text-success bg-success/15'
+    }
+    return 'text-warning bg-warning/15'
+  }
+
   const fixed = group.fixed && group.fixed === proxy.name
 
   return (
@@ -235,6 +248,14 @@ const ProxyItem: React.FC<Props> = (props) => {
                         <FaMapPin className="text-xs le" />
                       </Button>
                     )}
+                    {purity && (
+                      <span
+                        title={purity.detail}
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${purityColorClass(purity)}`}
+                      >
+                        {purity.label}
+                      </span>
+                    )}
                     <Button
                       isIconOnly
                       onPress={onDelay}
@@ -279,6 +300,14 @@ const ProxyItem: React.FC<Props> = (props) => {
                           <FaMapPin className="text-xs le" />
                         </Button>
                       </div>
+                    )}
+                    {purity && (
+                      <span
+                        title={purity.detail}
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${purityColorClass(purity)}`}
+                      >
+                        {purity.label}
+                      </span>
                     )}
                     <div className="flex items-center">
                       <Button

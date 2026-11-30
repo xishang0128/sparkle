@@ -26,6 +26,7 @@ import { handleDeepLink } from './resolve/deepLink'
 import { initAppQuitLifecycle } from './resolve/appLifecycle'
 import { showNotification } from './utils/notification'
 import { appendAppLog } from './utils/log'
+import { startIpGuard } from './core/ipGuard/service'
 
 export { setNotQuitDialog } from './resolve/appLifecycle'
 
@@ -227,6 +228,7 @@ app.whenReady().then(async () => {
     if (coreStarted) {
       mainWindow?.webContents.send('core-started')
     }
+    runStartupTask('ip guard', startIpGuard())
   })
 
   app.on('activate', function () {

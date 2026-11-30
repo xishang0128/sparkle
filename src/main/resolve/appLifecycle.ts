@@ -1,5 +1,6 @@
 import { app, ipcMain, powerMonitor, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { stopCore } from '../core/manager'
+import { stopIpGuard } from '../core/ipGuard/service'
 import { stopNetworkDetection } from '../core/network'
 import { disableSysProxySync, triggerSysProxy } from '../sys/sysproxy'
 import { appendAppLog } from '../utils/log'
@@ -64,6 +65,11 @@ async function quit(context: AppQuitLifecycleContext): Promise<void> {
 }
 
 async function cleanupBeforeExit(useRegistry: boolean): Promise<void> {
+  try {
+    await stopIpGuard()
+  } catch (error) {
+    await appendAppLog(`[App]: stop ip guard before exit failed, ${error}\n`)
+  }
   try {
     await stopNetworkDetection()
   } catch (error) {
