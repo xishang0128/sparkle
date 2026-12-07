@@ -1,0 +1,18 @@
+diff --git a/dist/node/operations/directoryContents.js b/dist/node/operations/directoryContents.js
+--- a/dist/node/operations/directoryContents.js
++++ b/dist/node/operations/directoryContents.js
+@@ -5,8 +5,13 @@
+ import { request, prepareRequestOptions } from "../request.js";
+ import { handleResponseCode, processGlobFilter, processResponsePayload } from "../response.js";
+ export async function getDirectoryContents(context, remotePath, options = {}) {
++    // url-join 5.2.0 drops a standalone "/" when joining the collection URL.
++    const url = new URL(joinURL(context.remoteURL, encodePath(remotePath), "/"));
++    if (!url.pathname.endsWith("/")) {
++        url.pathname += "/";
++    }
+     const requestOptions = prepareRequestOptions({
+-        url: joinURL(context.remoteURL, encodePath(remotePath), "/"),
++        url: url.href,
+         method: "PROPFIND",
+         headers: {
+             Accept: "text/plain,application/xml",
