@@ -9,6 +9,7 @@ overrides:
 
 patchedDependencies:
   monaco-worker-manager@2.0.1: fa60cee0b0b484962a003e86ff17a892b35b884eda620bf36e14466e9efcd1d8
+  webdav@5.11.0: e6baff9df76171a12e621757d466dc91c5f40e2abe739616b0f7b19add07cabd
 
 importers:
 
@@ -43,7 +44,7 @@ importers:
         version: 0.7.3
       webdav:
         specifier: ^5.11.0
-        version: 5.11.0
+        version: 5.11.0(patch_hash=e6baff9df76171a12e621757d466dc91c5f40e2abe739616b0f7b19add07cabd)
       ws:
         specifier: ^8.23.0
         version: 8.23.0
@@ -8243,7 +8244,7 @@ snapshots:
       asn1js: 3.1.0
       tslib: 2.9.1
 
-  webdav@5.11.0:
+  webdav@5.11.0(patch_hash=e6baff9df76171a12e621757d466dc91c5f40e2abe739616b0f7b19add07cabd):
     dependencies:
       '@buttercup/fetch': 0.2.1
       '@nodable/entities': 3.1.0
