@@ -8,7 +8,16 @@ import {
 } from '@renderer/utils/ipc'
 import { deviceAddressKey, gatewayDeviceNames } from '@renderer/utils/gateway-devices'
 import useSWR from 'swr'
-import React, { Key, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  Key,
+  KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { flushSync } from 'react-dom'
 import { calcTraffic } from '@renderer/utils/calc'
 import ConnectionItem from '@renderer/components/connections/connection-item'
@@ -18,8 +27,9 @@ import ConnectionSettingDrawer from '@renderer/components/connections/connection
 import ConnectionGroupHeader from '@renderer/components/connections/connection-group-header'
 import {
   buildConnectionGroups,
-  type ConnectionGroup
+  type GroupOrderHistory
 } from '@renderer/components/connections/connection-groups'
+import { orderRows, type OrderHistory } from '@renderer/components/connections/connection-order'
 import { CgClose, CgTrash } from 'react-icons/cg'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { includesIgnoreCase } from '@renderer/utils/includes'
@@ -145,7 +155,20 @@ const Connections: React.FC = () => {
 
     return nextValue.slice(filter.length)
   }, [filter, filterCursor, filterSuggestions, isFilterFocused])
-  const filteredConnections = useMemo(() => {
+  const grouped = connectionGroupByProcess
+  const viewKey = JSON.stringify([
+    tab,
+    filter,
+    grouped,
+    connectionOrderBy,
+    connectionDirection,
+    connectionGroupSort,
+    connectionGroupDirection
+  ])
+  const orderRef = useRef<{ key: string; flat?: OrderHistory; grouped?: GroupOrderHistory } | null>(
+    null
+  )
+  const { filteredConnections, connectionGroups, history } = useMemo(() => {
     const connections = tab === 'active' ? activeConnections : closedConnections
 
     let filtered = connections
@@ -153,44 +176,51 @@ const Connections: React.FC = () => {
       filtered = connections.filter((connection) => compiledFilter.matches(connection))
     }
 
-    if (connectionOrderBy) {
-      const dir = connectionDirection === 'asc' ? 1 : -1
-      let comparator: (a: ControllerConnectionDetail, b: ControllerConnectionDetail) => number
-      switch (connectionOrderBy) {
-        case 'time':
-          comparator = (a, b) => (Date.parse(b.start) - Date.parse(a.start)) * dir
-          break
-        case 'upload':
-          comparator = (a, b) => (a.upload - b.upload) * dir
-          break
-        case 'download':
-          comparator = (a, b) => (a.download - b.download) * dir
-          break
-        case 'uploadSpeed':
-          comparator = (a, b) => ((a.uploadSpeed || 0) - (b.uploadSpeed || 0)) * dir
-          break
-        case 'downloadSpeed':
-          comparator = (a, b) => ((a.downloadSpeed || 0) - (b.downloadSpeed || 0)) * dir
-          break
-        case 'process':
-          comparator = (a, b) =>
-            (
-              deviceNames.get(deviceAddressKey(a.metadata.sourceIP || '')) ||
-              a.metadata.process ||
-              ''
-            ).localeCompare(
-              deviceNames.get(deviceAddressKey(b.metadata.sourceIP || '')) ||
-                b.metadata.process ||
-                ''
-            ) * dir
-          break
-        default:
-          return filtered
+    const previous = orderRef.current?.key === viewKey ? orderRef.current : undefined
+    const dir = connectionDirection === 'asc' ? 1 : -1
+    let comparator: (a: ControllerConnectionDetail, b: ControllerConnectionDetail) => number
+    switch (connectionOrderBy) {
+      case 'time':
+        comparator = (a, b) => (Date.parse(b.start) - Date.parse(a.start)) * dir
+        break
+      case 'upload':
+      case 'download':
+      case 'uploadSpeed':
+      case 'downloadSpeed':
+        comparator = (a, b) => ((a[connectionOrderBy] || 0) - (b[connectionOrderBy] || 0)) * dir
+        break
+      case 'process': {
+        const label = (conn: ControllerConnectionDetail): string =>
+          deviceNames.get(deviceAddressKey(conn.metadata.sourceIP || '')) ||
+          conn.metadata.process ||
+          ''
+        comparator = (a, b) => label(a).localeCompare(label(b)) * dir
+        break
       }
-      filtered = [...filtered].sort(comparator)
+      default:
+        comparator = () => 0
     }
-
-    return filtered
+    if (grouped) {
+      const groups = buildConnectionGroups(
+        filtered,
+        connectionGroupSort,
+        connectionGroupDirection === 'asc',
+        deviceNames,
+        comparator,
+        previous?.grouped
+      )
+      return {
+        filteredConnections: groups.rows.flatMap((group) => group.connections),
+        connectionGroups: groups.rows,
+        history: { key: viewKey, grouped: groups.history }
+      }
+    }
+    const flat = orderRows(filtered, (conn) => conn.id, comparator, previous?.flat)
+    return {
+      filteredConnections: flat.rows,
+      connectionGroups: [],
+      history: { key: viewKey, flat: flat.history }
+    }
   }, [
     activeConnections,
     closedConnections,
@@ -199,20 +229,17 @@ const Connections: React.FC = () => {
     deviceNames,
     connectionDirection,
     connectionOrderBy,
-    tab
+    tab,
+    grouped,
+    connectionGroupSort,
+    connectionGroupDirection,
+    viewKey
   ])
 
-  const grouped = connectionGroupByProcess
-
-  const connectionGroups = useMemo<ConnectionGroup[]>(() => {
-    if (!grouped) return []
-    return buildConnectionGroups(
-      filteredConnections,
-      connectionGroupSort,
-      connectionGroupDirection === 'asc',
-      deviceNames
-    )
-  }, [grouped, filteredConnections, connectionGroupSort, connectionGroupDirection, deviceNames])
+  // Only committed snapshots count towards a move, never speculative renders.
+  useLayoutEffect(() => {
+    orderRef.current = history
+  }, [history])
 
   const { groupCounts, flatMembers, flatMemberLocalIndex } = useMemo(() => {
     const counts: number[] = []
