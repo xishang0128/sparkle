@@ -1,4 +1,5 @@
 import { deviceAddressKey } from '@renderer/utils/gateway-devices'
+import { orderRows, type OrderHistory } from './connection-order'
 
 export type ConnectionGroupSort =
   'name' | 'count' | 'upload' | 'download' | 'uploadSpeed' | 'downloadSpeed'
@@ -22,12 +23,19 @@ export function groupKey(conn: ControllerConnectionDetail): string {
   return process !== '' ? process : conn.metadata.sourceIP || ''
 }
 
+export interface GroupOrderHistory {
+  groups: OrderHistory
+  members: Map<string, OrderHistory>
+}
+
 export function buildConnectionGroups(
   connections: ControllerConnectionDetail[],
   sort: ConnectionGroupSort,
   asc: boolean,
-  deviceNames?: ReadonlyMap<string, string>
-): ConnectionGroup[] {
+  deviceNames: ReadonlyMap<string, string>,
+  compare: (a: ControllerConnectionDetail, b: ControllerConnectionDetail) => number,
+  previous?: GroupOrderHistory
+): { rows: ConnectionGroup[]; history: GroupOrderHistory } {
   const groups = new Map<string, ConnectionGroup>()
 
   for (const conn of connections) {
@@ -39,7 +47,7 @@ export function buildConnectionGroups(
         key,
         label:
           process ||
-          deviceNames?.get(deviceAddressKey(conn.metadata.sourceIP || '')) ||
+          deviceNames.get(deviceAddressKey(conn.metadata.sourceIP || '')) ||
           conn.metadata.sourceIP ||
           '',
         process,
@@ -66,34 +74,41 @@ export function buildConnectionGroups(
     }
   }
 
-  const rows = Array.from(groups.values())
-  sortGroups(rows, sort, asc)
-  return rows
+  const members = new Map<string, OrderHistory>()
+  for (const group of groups.values()) {
+    const ordered = orderRows(
+      group.connections,
+      (conn) => conn.id,
+      compare,
+      previous?.members.get(group.key)
+    )
+    group.connections = ordered.rows
+    members.set(group.key, ordered.history)
+  }
+
+  const ordered = orderRows(
+    Array.from(groups.values()),
+    (group) => group.key,
+    groupComparator(sort, asc),
+    previous?.groups
+  )
+  return { rows: ordered.rows, history: { groups: ordered.history, members } }
 }
 
-function sortGroups(rows: ConnectionGroup[], sort: ConnectionGroupSort, asc: boolean): void {
+function groupComparator(
+  sort: ConnectionGroupSort,
+  asc: boolean
+): (a: ConnectionGroup, b: ConnectionGroup) => number {
   const dir = asc ? 1 : -1
-  let comparator: (a: ConnectionGroup, b: ConnectionGroup) => number
   switch (sort) {
     case 'count':
-      comparator = (a, b) => (a.count - b.count) * dir
-      break
     case 'upload':
-      comparator = (a, b) => (a.upload - b.upload) * dir
-      break
     case 'download':
-      comparator = (a, b) => (a.download - b.download) * dir
-      break
     case 'uploadSpeed':
-      comparator = (a, b) => (a.uploadSpeed - b.uploadSpeed) * dir
-      break
     case 'downloadSpeed':
-      comparator = (a, b) => (a.downloadSpeed - b.downloadSpeed) * dir
-      break
+      return (a, b) => (a[sort] - b[sort]) * dir
     case 'name':
     default:
-      comparator = (a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()) * dir
-      break
+      return (a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()) * dir
   }
-  rows.sort(comparator)
 }
