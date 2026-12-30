@@ -66,7 +66,7 @@ export async function webdavRestore(filename: string): Promise<void> {
 }
 
 export async function listWebdavBackups(): Promise<string[]> {
-  const { createClient } = await import('webdav/dist/node/index.js')
+  const { createClient, parseXML, prepareFileFromProps } = await import('webdav/dist/node/index.js')
   const {
     webdavUrl = '',
     webdavUsername = '',
@@ -78,8 +78,40 @@ export async function listWebdavBackups(): Promise<string[]> {
     username: webdavUsername,
     password: webdavPassword
   })
-  const files = await client.getDirectoryContents(webdavDir, { glob: '*.zip' })
-  return files.map((file) => file.basename)
+  // webdav 的 getDirectoryContents 调用 3 参数 joinURL(..., "/")，url-join 5.1.0+
+  // 会丢弃末尾独立的 "/"，导致 PROPFIND 集合 URL 缺失尾斜杠（截至 webdav@5.12.0 /
+  // url-join@6.0.1 未修复）。上游修复后删除此兼容块，恢复
+  // client.getDirectoryContents(webdavDir, { glob: '*.zip' })。
+  const segments = webdavDir.split('/').filter(Boolean)
+  const collectionUrl = new URL(webdavUrl)
+  collectionUrl.pathname = `${collectionUrl.pathname.replace(/\/?$/, '/')}${segments
+    .map((segment) => `${encodeURIComponent(segment)}/`)
+    .join('')}`
+  const selfPath = collectionUrl.pathname.replace(/\/$/, '')
+  const response = await client.customRequest(`${segments.join('/')}/`, {
+    url: collectionUrl.href,
+    method: 'PROPFIND',
+    headers: {
+      Accept: 'text/plain,application/xml',
+      Depth: '1'
+    }
+  } as Parameters<typeof client.customRequest>[1] & { url: string })
+  const responseData = await response.text()
+  if (!responseData) {
+    throw new Error('Failed parsing directory contents: Empty response')
+  }
+  const davResp = await parseXML(responseData)
+  const files: string[] = []
+  for (const item of davResp.multistatus.response) {
+    if (!item.href || !('propstat' in item) || !item.propstat?.prop) continue
+    const hrefPath = new URL(item.href, collectionUrl).pathname.replace(/\/$/, '')
+    if (hrefPath === selfPath) continue
+    const file = prepareFileFromProps(item.propstat.prop, hrefPath)
+    if (file.type !== 'file') continue
+    const filename = decodeURIComponent(file.basename)
+    if (filename.endsWith('.zip')) files.push(filename)
+  }
+  return files
 }
 
 export async function webdavDelete(filename: string): Promise<void> {
