@@ -262,6 +262,7 @@ async function downloadFile(url: string | URL | Request, path: fs.PathOrFileDesc
     method: 'GET',
     headers: { 'Content-Type': 'application/octet-stream' }
   })
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText} for ${url}`)
   const buffer = await response.arrayBuffer()
   fs.writeFileSync(path, new Uint8Array(buffer))
 
@@ -413,7 +414,7 @@ const resolveFont = async () => {
   }
   await downloadFile(
     // 'https://github.com/googlefonts/noto-emoji/raw/main/fonts/NotoColorEmoji.ttf',
-    'https://github.com/Sav22999/emoji/raw/refs/heads/master/font/twemoji.ttf',
+    'https://github.com/Sav22999/emoji/raw/bc665a1abc7ab2604f09828a57bac3392b1d73b7/font/twemoji.ttf',
     targetPath
   )
 
