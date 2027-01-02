@@ -24,6 +24,7 @@ import {
 } from './sys/startup'
 import { handleDeepLink } from './resolve/deepLink'
 import { initAppQuitLifecycle } from './resolve/appLifecycle'
+import { prepareSessionProxyCleanup } from './sys/sessionProxy'
 import { showNotification } from './utils/notification'
 import { appendAppLog } from './utils/log'
 
@@ -301,11 +302,26 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
       mainWindow = null
     })
 
+    if (process.platform === 'win32') {
+      prepareSessionProxyCleanup(
+        mainWindow,
+        () => getAppConfigSync().sysProxy,
+        () => disableSysProxySync(true),
+        () => triggerSysProxy(true, false),
+        (error) => appendAppLog(`[Sysproxy]: session cleanup or restore failed, ${error}\n`)
+      )
+    }
+
     mainWindow.on('session-end', async () => {
       stopNetworkDetection()
       disableSysProxySync(true)
-      await triggerSysProxy(false, false, true)
-      await stopCore()
+      try {
+        await triggerSysProxy(false, false, true)
+      } catch (error) {
+        void appendAppLog(`[Sysproxy]: session-end cleanup failed, ${error}\n`).catch(() => {})
+      } finally {
+        await stopCore()
+      }
     })
 
     mainWindow.webContents.setWindowOpenHandler((details) => {
