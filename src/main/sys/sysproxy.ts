@@ -263,7 +263,7 @@ export function disableSysProxySync(useRegistry = false): void {
       stdio: 'ignore',
       timeout: 3000
     })
-  } catch {
-    // ignore
+  } catch (error) {
+    void appendAppLog(`[Sysproxy]: synchronous disable failed, ${error}\n`).catch(() => {})
   }
 }
